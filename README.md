@@ -1,4 +1,23 @@
-# Tesla 离线安装盘制作工具（PlaidBox 改装车机 · 一键自动安装）
+# Tesla 离线安装盘制作工具（2026.26.300.12 深度适配增强版）
+
+> 本仓库基于 [981773252/tesla-usb-autoinstall](https://github.com/981773252/tesla-usb-autoinstall) Fork，针对 **Tesla AMD INFOZ `2026.26.300.12`** 固件完成了全套核心功能偏移重定位、稳定性修复与一键恢复整合。
+
+### 本 Fork（`2026.26.300.12`）新增与修复一览
+
+| 模块 | 新增 / 修复内容 | 配置开关（`payload/tesla-autoinstall/config`） |
+| --- | --- | --- |
+| **EAP + 1000m 召唤（300.12）** | 整合 300.12 实测偏移（`libQtCarUtils` 2 处 + `libQtCarGUI` 2 处）+ `VAPI_autopilot=Enhanced` 保活 + 顺序重启（`qtcar-vehicle` → `apply` → `qtcar`） | `INCLUDE_EAP_30012=1` |
+| **自动换挡（300.12）** | 重定位 300.12 的 `libQtCarGUI`（`63850464`/`63850512`）+ `libQtCarVAPI`（`7560416`/`7560464`）共 4 处，自动启用 `GUI_autoshiftDR` | `INCLUDE_AUTOSHIFT_30012=1` |
+| **AP 速度限制（300.12）** | 重定位 300.12 的 `libQtCarVAPI` 2 处（`7901637` / `7933774`） | `INCLUDE_APSPEED_30012=1` |
+| **TLSSC 红绿灯控制（300.12）** | 重定位 300.12 的 `libQtCarGUI` 5 处 + `libQtCarVAPI` 5 处（保留 `isFSDStopsControlEnabled` 跟随开关） | `INCLUDE_TLSSC_30012=1` |
+| **远程实时摄像头（300.12）** | 重定位 300.12 的 `libQtCarGUI` 4 处 + `QtCarServer` 4 处，去掉 `hermes-livestream` 工厂门控并开启手机实时摄像头开关 | 默认启用 |
+| **原生 300.12 SR 显示增强** | 以 300.12 原版 `libApVizGodot.so.1.0.0` 为基底生成 `libApVizGodot-300.12.patch`，保留 300.12 原厂修复 | `INCLUDE_SR=0`（按需改 `1`） |
+| **默认保留原厂虚幻引擎 3D** | 不再劫持 `/etc/sv/unreal-apviz/run` 强制锁死旧版 Godot 渲染器（需要自定义车模时可手动开启） | `INCLUDE_MODELS=0` |
+| **AllPlay 自动蓝牙/热点/SIM 共享** | 恢复时自动拉起 `bluetoothd`（修复卡「服务启动中」），自动开启热点与 `sim-share` 共享车机 SIM 流量 | `INCLUDE_ALLPLAY=1` |
+| **强制覆盖重装 PlaidBox** | macOS 制作页面 300.12 LVM 栏新增「强制覆盖重装 PlaidBox v2.9.9」勾选框（`--reinstall --force`） | Web UI 勾选 |
+| **修复 `flock` 句柄泄漏锁死** | 修复原版 `run.sh` 将 `fd 9` 泄漏给 `apviz-modelsd` 导致后续插 U 盘永远提示「已有安装进程在运行」的问题 | 内置修复 |
+
+---
 
 用一个**空 U 盘**，在电脑上 **1~3 分钟**做成「车机一键安装盘」，插到 **PlaidBox（Box 商店）改装车机**上**自动装完**全部应用与功能——全程离线，不需要联网，不需要装任何环境。
 
@@ -46,8 +65,8 @@
 
 ## 二、第一步：下载工具
 
-1. 打开本仓库右侧的 **Releases（发行版）** 页面，下载最新一版的附件 **`Tesla-USB-Maker.zip`**（约 700MB，里面已经包含 Windows 版、macOS 版和全部离线安装负载，不需要再下别的东西）。
-2. 解压后得到两个文件夹，**各自完整独立**，按你的电脑系统选一个用：
+1. 打开本仓库右侧的 **Releases（发行版）** 页面，下载最新一版的附件 **`Tesla-USB-Maker-macOS-300.12.zip`**（约 360MB，已内置全部 300.12 适配补丁、PlaidBox 官方离线包与功能负载，解压后双击 `启动制作工具 (macOS).command` 即可使用）。
+2. 如需 Windows 版，可结合上游 Release 与本仓库 `source/` 下的更新脚本使用。
 
 ```
 Tesla-USB-Maker-Windows/   ← Windows 10/11 用这个
