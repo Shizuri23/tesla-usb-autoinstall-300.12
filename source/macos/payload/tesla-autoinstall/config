@@ -1,0 +1,40 @@
+# tesla-autoinstall 配置（改完保存，下次插拔 U 盘触发时生效）
+# 第一次插拔拷贝到 /home/tesla/u/ 后用的是车机上的那份 /home/tesla/u/config。
+
+# 车型分类：auto = 自动识别（Model 3 / Model Y）；也可强制 MODEL_Y 或 MODEL_3
+CAR=auto
+
+# FSD 控制权补丁（fsdcontrol）已移除：它会导致 AP 无法使用，本工具不再安装。
+# 旧版装过该补丁的车机：插入本 U 盘会自动把该补丁回退为原厂字节。
+
+# 1 = 启用 Grok 车机后端（需车机能访问 Mac 的 100.72.132.57，连不上会自动跳过并重试）
+# 默认 0：Grok 依赖你的 Mac 后端，不随 U 盘给别人装（grok-gw 网关文件也默认未放入 U 盘）
+INCLUDE_GROK=0
+
+# 1 = 安装车辆模型管理器 + 自定义车模 + 换档锁定（0 = 保留原厂虚幻引擎 3D 渲染）
+INCLUDE_MODELS=0
+
+# 1 = 启用 SR 显示增强（车道平滑升级包：libApVizGodot + ap_visualization.zip 补丁产物）
+# 注意：SR 显示增强与自定义车模共用 ap_visualization.zip，同一时间只能生效一个。
+#   默认 0 = 自定义车模生效（SR 补丁产物已随 core 装到 /var/car-menu，可随时切换）。
+#   改成 1 并插拔 U 盘触发，会自动停用车模、切到 SR 显示增强（车模管理器保留）。
+#   改回 0 再插拔即可切回自定义车模。
+INCLUDE_SR=0
+
+# 1 = 安装 AllPlay 无线 CarPlay
+INCLUDE_ALLPLAY=1
+
+# 1 = 从离线包装 PlaidBox 商店应用（工具箱 / 顶栏胶囊 / Tailscale / ZeroTier / Root Cockpit / WiFi 热点）
+INCLUDE_STORE=1
+
+# 1 = 启用 2026.26.300.12 专用 EAP（增强辅助驾驶）+ 1000m 智能召唤补丁（仅匹配 300.12 哈希/偏移时生效）
+INCLUDE_EAP_30012=1
+
+# 1 = 启用 2026.26.300.12 专用自动换挡补丁（GUI + VAPI 共 4 处 + GUI_autoshiftDR）
+INCLUDE_AUTOSHIFT_30012=1
+
+# 1 = 启用 2026.26.300.12 专用 AP 速度限制补丁（VAPI 2 处）
+INCLUDE_APSPEED_30012=1
+
+# 1 = 启用 2026.26.300.12 专用 TLSSC 红绿灯/停车标志控制补丁（GUI 5 处 + VAPI 5 处）
+INCLUDE_TLSSC_30012=1

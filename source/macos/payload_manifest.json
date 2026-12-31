@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "created_at": "2026-12-31 18:24:16",
-  "total_bytes": 366293243,
+  "created_at": "2027-01-01 06:45:25",
+  "total_bytes": 367266215,
   "files": {
     "README.txt": {
       "size": 5531,
@@ -12,12 +12,12 @@
       "sha256": "c23897c99c2e5b17f1629be571bd5882b2a87b77bb124128ab23f4d2394eb969"
     },
     "tesla-autoinstall/config": {
-      "size": 1524,
-      "sha256": "8dbf8064bcf9048618ee67c8424254478947ce338dc8e481caee59a8817c28db"
+      "size": 2072,
+      "sha256": "f293855730c0ee8005291fa99ea12ae9cb0d9e220bb19a935bed80b8e639a015"
     },
     "tesla-autoinstall/core.tar.gz": {
-      "size": 167733865,
-      "sha256": "97e4a4811ec21086f912dceba5479cc18c70765417fa29dc1a16183219b56d2d"
+      "size": 168705147,
+      "sha256": "fdbf183ae15d83cdea0afcee261c8834028e5ff1366ce8eecd94a99e5e521269"
     },
     "tesla-autoinstall/packs/dff5fb2195f23bb6e65d4187-c87b77f9.zip": {
       "size": 164854265,
@@ -52,8 +52,8 @@
       "sha256": "9a6ab5ea42194c73586acd64ff53aa4e48e9aee30af907c174be14f0113bac88"
     },
     "tesla-autoinstall/run.sh": {
-      "size": 14854,
-      "sha256": "dfc08d8f1049b962652d583cfdd867eec79346264ee55aaec4e5c240481f0aac"
+      "size": 15996,
+      "sha256": "fcc67ffa0a9e31401cbdc568654a9f7d1baf6b785c0b66980c2f812345460733"
     }
   }
 }

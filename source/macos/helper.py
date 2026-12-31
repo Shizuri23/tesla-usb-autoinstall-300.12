@@ -1058,11 +1058,12 @@ read_payload() {{ dd if="$D" bs=1048576 skip=$SKIP_MB count=$BLK 2>/dev/null | h
 
 put_status 99 pending pending agent-start
 
-# stage1: PlaidBox (already installed -> quick reactivate popup; else offline official install)
+# stage1: PlaidBox (already installed -> quick reactivate popup unless FORCE_REINSTALL_PB=1; else offline official install)
 CTL=/opt/games/usr/appstore/bin/appstore-ctl.sh
 HOOK=/opt/games/usr/appstore/bin/plaidbox-boot-hook.sh
+FORCE_REINSTALL_PB={force_reinstall_pb}
 rc1=0
-if [ -f "$CTL" ]; then
+if [ -f "$CTL" ] && [ "$FORCE_REINSTALL_PB" != 1 ]; then
   echo "--- stage1 skipped (PlaidBox already installed) ---" >> "$LOG"
   if [ -f "$HOOK" ]; then
     echo "--- stage1: reactivate PlaidBox popup ---" >> "$LOG"
@@ -1076,8 +1077,13 @@ else
   echo "--- stage1: extract offline PlaidBox installer ---" >> "$LOG"
   read_payload | tar -xf - -C "$T" install.sh bundle.tar.gz bundle.tar.gz.sig >> "$LOG" 2>&1
   if [ -f "$T/install.sh" ]; then
-    echo "--- stage1: offline PlaidBox install ---" >> "$LOG"
-    ( cd "$T" && PLAIDBOX_OFFLINE_DIR="$T" PLAIDBOX_NO_CF_PREFER=1 /bin/bash "$T/install.sh" --popup ) >> "$LOG" 2>&1
+    if [ "$FORCE_REINSTALL_PB" = 1 ]; then
+      echo "--- stage1: offline PlaidBox force reinstall (--reinstall --force) ---" >> "$LOG"
+      ( cd "$T" && PLAIDBOX_OFFLINE_DIR="$T" PLAIDBOX_NO_CF_PREFER=1 /bin/bash "$T/install.sh" --popup --reinstall --force ) >> "$LOG" 2>&1
+    else
+      echo "--- stage1: offline PlaidBox install ---" >> "$LOG"
+      ( cd "$T" && PLAIDBOX_OFFLINE_DIR="$T" PLAIDBOX_NO_CF_PREFER=1 /bin/bash "$T/install.sh" --popup ) >> "$LOG" 2>&1
+    fi
     rc1=$?
   else
     echo "stage1 failed: installer not found in payload" >> "$LOG"
@@ -1155,7 +1161,7 @@ def lvm_build_payload_tar(pb_dir, payload_dir, out_tar) -> int:
     return os.path.getsize(out_tar)
 
 
-def lvm_assemble_image(base_gz, payload_tar, out_image) -> dict:
+def lvm_assemble_image(base_gz, payload_tar, out_image, reinstall_pb: bool = False) -> dict:
     """基底 128MiB 镜像 + loader(LBA0) + agent(LBA131072) + 负载(LBA262144) → 整盘镜像文件。"""
     import gzip
 
@@ -1173,6 +1179,7 @@ def lvm_assemble_image(base_gz, payload_tar, out_image) -> dict:
         log_lba=LVM_LOG_LBA,
         payload_lba=LVM_PAYLOAD_LBA,
         log_max=LVM_LOG_MAX,
+        force_reinstall_pb=1 if reinstall_pb else 0,
     ).encode("ascii")
     if len(agent) > LVM_AGENT_MAX:
         raise RuntimeError(f"agent 脚本过长：{len(agent)} > {LVM_AGENT_MAX} 字节")
@@ -1256,7 +1263,9 @@ def cmd_make_lvm(args) -> dict:
         result["payload_bytes"] = payload_bytes
 
         prog("image", "正在组装 LVM 触发镜像（128MiB PV 基底 + loader + agent + 负载）…")
-        meta = lvm_assemble_image(base_gz, tar_path, image_path)
+        reinstall_pb = bool(getattr(args, "reinstall_plaidbox", False))
+        meta = lvm_assemble_image(base_gz, tar_path, image_path, reinstall_pb=reinstall_pb)
+        result["reinstall_plaidbox"] = reinstall_pb
         result.update(meta)
         img_size = image_path.stat().st_size
         result["image_bytes"] = img_size
@@ -1661,6 +1670,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lvm.add_argument("--pb-dir", required=True, help="lvm/pb（PlaidBox 离线安装器与签名包）")
     p_lvm.add_argument("--payload-dir", required=True, help="payload/（车机功能负载）")
     p_lvm.add_argument("--work-dir", required=True, help="临时/工作目录（打包 tar 与镜像）")
+    p_lvm.add_argument("--reinstall-plaidbox", action="store_true", help="强制离线覆盖重装 PlaidBox（--reinstall --force，不跳过已装）")
     p_lvm.add_argument("--confirm-phrase", default="")
     p_lvm.add_argument("--progress-file", default="")
     p_lvm.add_argument("--result-file", default="")

@@ -26,10 +26,23 @@ ln -sf "$LOG" "$LOCK_DIR/usb-install.log" 2>/dev/null || ln -sf "$LOG" /tmp/usb-
 log(){ echo "$(date '+%m-%d %H:%M:%S') $*"; }
 
 # 同一时间只跑一个实例（车机没装 flock 时不做互斥，不阻塞安装）
+# 注意：旧版曾把 fd 9 泄漏给 apviz-modelsd 等常驻子进程导致锁永不释放；
+# 若 PID 文件不是正在跑的 run.sh，则先删旧锁换新 inode，并对后台调用关闭 fd 9（9>&-）。
+LOCK_PID=$LOCK_DIR/usb-install.pid
+_old_pid=$(cat "$LOCK_PID" 2>/dev/null || true)
+_real_busy=0
+if [ -n "$_old_pid" ] && [ "$_old_pid" != "$$" ] && kill -0 "$_old_pid" 2>/dev/null; then
+  case "$(tr '\0' ' ' < "/proc/$_old_pid/cmdline" 2>/dev/null)" in
+    *run.sh*) _real_busy=1 ;;
+  esac
+fi
+[ "$_real_busy" = 0 ] && rm -f "$LOCK" 2>/dev/null || true
 exec 9>"$LOCK"
 if command -v flock >/dev/null 2>&1; then
   flock -n 9 || { log "已有安装进程在运行，跳过本次触发"; exit 0; }
 fi
+echo "$$" > "$LOCK_PID" 2>/dev/null || true
+trap 'rm -f "$LOCK_PID" 2>/dev/null || true' EXIT
 
 if [ "$(id -u)" != 0 ]; then log "!! 需要 root 运行"; exit 3; fi
 CTL=/opt/games/usr/appstore/bin/appstore-ctl.sh
@@ -46,7 +59,7 @@ MM=/home/thirdparty/apviz-models
 
 # 配置（U 盘上的 t/config，拷到 /home/tesla/u/config，可按需修改）
 CAR=auto; INCLUDE_GROK=0; INCLUDE_SR=0
-INCLUDE_MODELS=1; INCLUDE_ALLPLAY=1; INCLUDE_STORE=1
+INCLUDE_MODELS=1; INCLUDE_ALLPLAY=1; INCLUDE_STORE=1; INCLUDE_EAP_30012=1
 [ -f "$D/config" ] && . "$D/config"
 
 # AllPlay 部署包：300.12 用专用构建（Build ID 不同），其余用 200.11 构建
@@ -78,7 +91,9 @@ grok_try(){
   [ -f /var/etc/grok-gw/sandbox-car-assist.vars ] || return 0
   if ping -c 1 -W 2 100.72.132.57 >/dev/null 2>&1; then
     log "Grok: 100.72.132.57 可达 → 启用车机 Grok 后端"
-    grep -q " /etc/sandbox.d/vars/car-assist.vars " /proc/mounts || mount --bind /var/etc/grok-gw/sandbox-car-assist.vars /etc/sandbox.d/vars/car-assist.vars
+    # 拷贝覆盖，不要 bind 挂载（bind 后 PlaidBox 同步 sandbox-vars 会 EBUSY 中止 → 商店/网页应用全挂）
+    grep -q " /etc/sandbox.d/vars/car-assist.vars " /proc/mounts 2>/dev/null && umount -l /etc/sandbox.d/vars/car-assist.vars 2>/dev/null
+    [ -d /etc/sandbox.d/vars ] && cp -f /var/etc/grok-gw/sandbox-car-assist.vars /etc/sandbox.d/vars/car-assist.vars 2>/dev/null && chmod 644 /etc/sandbox.d/vars/car-assist.vars 2>/dev/null
     [ -f /var/etc/features/grok ] || touch /var/etc/features/grok
     for k in FEATURE_enableGrokEarlyAccess FEATURE_enableGrokForcedOverride GUI_featureGrokEnabled GUI_wakeWordEnabled; do sdv "$k" true; done
     touch "$S/grok.on"
@@ -136,7 +151,8 @@ if [ -f "$S/installed.done" ]; then
   fi
   log "已安装完成 → 执行恢复（autorestore）"
   grok_try
-  [ -f /home/tesla/autorestore.sh ] && sh /home/tesla/autorestore.sh
+  [ -f /home/tesla/autorestore.sh ] && sh /home/tesla/autorestore.sh 9>&-
+  [ -f /home/tesla/eap-30012.sh ] && sh /home/tesla/eap-30012.sh status 2>&1
   exit 0
 fi
 
@@ -308,8 +324,9 @@ fi
 
 touch "$S/installed.done"
 log ">>> 安装步骤全部完成，执行恢复总流程（autorestore）"
-sh /home/tesla/autorestore.sh
+sh /home/tesla/autorestore.sh 9>&-
 log "--- 功能状态 ---"
 sh "$MARK" feature status 2>&1
+[ -f /home/tesla/eap-30012.sh ] && sh /home/tesla/eap-30012.sh status 2>&1
 sh /home/tesla/mark-models.sh status 2>&1 | head -6
 log "===== 全部完成 $(date) ====="

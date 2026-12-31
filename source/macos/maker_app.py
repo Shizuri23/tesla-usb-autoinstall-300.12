@@ -246,7 +246,7 @@ def _stage_copy_tree(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst)
 
 
-def _run_make_job(device: dict, job_id: str, workdir: Path, mode: str = "n2"):
+def _run_make_job(device: dict, job_id: str, workdir: Path, mode: str = "n2", reinstall_pb: bool = False):
     # workdir = 工具目录下 backups/<job_id>，用来持久保存原扇区备份；
     # 真正交给提权 helper 的工作目录 / 输入文件在 macOS 上会先暂存到 /private/tmp：
     # 提权出来的 root 进程受 TCC 限制读不到「桌面 / 文稿 / 下载」里的文件
@@ -287,6 +287,8 @@ def _run_make_job(device: dict, job_id: str, workdir: Path, mode: str = "n2"):
                 "--progress-file", str(progress_file),
                 "--result-file", str(result_file),
             ]
+            if reinstall_pb:
+                args.append("--reinstall-plaidbox")
         else:
             if stage_dir is not None:
                 payload_arg = stage_dir / "payload"
@@ -365,7 +367,7 @@ def _run_make_job(device: dict, job_id: str, workdir: Path, mode: str = "n2"):
             shutil.rmtree(stage_dir, ignore_errors=True)
 
 
-def start_make(device_id: str, mode: str = "n2"):
+def start_make(device_id: str, mode: str = "n2", reinstall_pb: bool = False):
     mode = "lvm" if str(mode).lower() == "lvm" else "n2"
     with JOB_LOCK:
         if JOB["state"] == "running":
@@ -396,7 +398,7 @@ def start_make(device_id: str, mode: str = "n2"):
                    device_name=device.get("name") or device_id,
                    stage="precheck", message="准备中…", logs=[], started_at=time.time(), finished_at=0.0,
                    result=None, error="")
-    threading.Thread(target=_run_make_job, args=(device, job_id, workdir, mode), daemon=True).start()
+    threading.Thread(target=_run_make_job, args=(device, job_id, workdir, mode, reinstall_pb), daemon=True).start()
     return True, ""
 
 
@@ -610,6 +612,10 @@ PAGE_HTML = r"""<!DOCTYPE html>
             ② 引导脚本 → root 代理 → <b>先离线安装 PlaidBox v2.9.9（官方 ECDSA 签名校验）</b>，再<b>自动装全部功能</b>（自定义车模 / SR / AllPlay / 补丁 / 6 个应用包，即旧固件那套负载）；<br>
             ③ 制作约 1~3 分钟，U 盘需要 ≥ 约 <span id="lvmNeed">…</span> 空间，U 盘原有分区和文件<b>全部消失</b>。
           </div>
+          <label class="check" id="lvmReinstallWrap">
+            <input type="checkbox" id="lvmReinstallPbChk">
+            <span><b>强制覆盖重装 PlaidBox v2.9.9</b>（即使车机已装过也不跳过，离线重新安装并保留已装应用与配置）</span>
+          </label>
           <label class="check" id="lvmConfirmWrap">
             <input type="checkbox" id="lvmConfirmChk">
             <span>我确认已选中的 U 盘里没有需要保留的数据，同意整盘清空并写入 300.12 LVM 安装镜像</span>
@@ -949,11 +955,12 @@ $("lvmMakeBtn").onclick = async () => {
   if (!selected) return;
   const dev = devices.find(d => d.id === selected);
   if (!dev) return;
-  if (!confirm("即将把整盘清空写入 2026.26.300.12 LVM 安装镜像：\n" + dev.name + "（" + dev.size_human + "，" + dev.id + "）\n\n确定继续制作吗？")) return;
+  const reinstallPb = $("lvmReinstallPbChk").checked;
+  if (!confirm("即将把整盘清空写入 2026.26.300.12 LVM 安装镜像" + (reinstallPb ? "（含强制覆盖重装 PlaidBox）" : "") + "：\n" + dev.name + "（" + dev.size_human + "，" + dev.id + "）\n\n确定继续制作吗？")) return;
   $("lvmMakeBtn").disabled = true;
   try {
     const res = await fetch("/api/make", { method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ device_id: selected, mode: "lvm", confirm: true, phrase: "FORMAT-USB" }) }).then(r => r.json());
+      body: JSON.stringify({ device_id: selected, mode: "lvm", reinstall_pb: reinstallPb, confirm: true, phrase: "FORMAT-USB" }) }).then(r => r.json());
     if (!res.ok) { alert("无法开始：" + (res.error || "")); }
   } catch (e) { alert("请求失败：" + e); }
   fetchState();
@@ -1134,7 +1141,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "缺少确认（需勾选确认并提交 FORMAT-USB）"})
                 return
             device_id = str(body.get("device_id") or "")
-            ok, err = start_make(device_id, str(body.get("mode") or "n2"))
+            ok, err = start_make(device_id, str(body.get("mode") or "n2"), reinstall_pb=bool(body.get("reinstall_pb")))
             self._json({"ok": ok, "error": err})
             return
         if path == "/api/inspect":
